@@ -116,6 +116,17 @@ button.wrow { cursor: pointer; }
 .wrow .wn { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .wtag { display: inline-block; font-size: 12px; font-weight: 700; border-radius: 999px; padding: 1px 8px; background: var(--in-soft); color: var(--in); margin-right: 6px; }
 .wtag.me { background: var(--accent); color: var(--bg); }
+.pay .prow { border-top: 1px solid var(--line); padding: 10px 0; }
+.pay .pt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.pay .pt span { color: var(--muted); font-size: 14px; }
+.pay .pt label { margin-left: auto; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+.pay .pt input { width: 92px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; font: inherit; text-align: right; background: var(--surface); color: var(--ink); }
+.pay .pg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
+.pay .pg div, .pay .ptot div { background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-weight: 700; font-size: 15px; }
+.pay i { display: block; font-style: normal; font-weight: 400; font-size: 12px; color: var(--muted); margin-bottom: 2px; }
+.pay .pg .net { border-color: var(--accent); }
+.pay .ptot { display: grid; gap: 6px; margin-top: 10px; border-top: 2px solid var(--line); padding-top: 10px; }
+.pay .ptot b { font-size: 18px; } .pay .ptot small { display: block; font-weight: 400; font-size: 12px; color: var(--muted); }
 .lockbar { background: var(--out-soft); color: var(--out); border-radius: 10px; padding: 8px 12px; font-size: 13px; font-weight: 500; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 </style>
@@ -645,14 +656,19 @@ $("saveTpl").onclick = async () => {
    staff/{emailKey} = {name, email}            선생님이 등록한 조교 (이 목록에 있어야 근무 탭을 볼 수 있음)
    work/{YYYY-MM}/{emailKey}/{id} = {date, start, end, note}
    workLock/{YYYY-MM} = {at, by}               확정되면 조교는 그 달을 고칠 수 없음
-   시급·급여는 여기에 저장하지 않는다 (가계부 앱에서만 계산). */
+   adminOnly/wage/{emailKey} = 시급(원)        선생님 계정만 읽고 쓸 수 있는 곳 — 조교 화면에는 시급·급여가 나오지 않는다
+   (adminOnly에 못 쓰면 이 기기 localStorage에 저장) */
 const ekey = (e) => String(e || "").trim().toLowerCase().replace(/\./g, ",");
 const myKey = () => ekey(auth.currentUser?.email);
 const mins = (t) => { const [h, m] = String(t || "").split(":").map(Number); return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : NaN; };
 const hoursOf = (e) => { const a = mins(e.start), b = mins(e.end); return b > a ? (b - a) / 60 : 0; };
 const fh = (h) => String(Math.round(h * 100) / 100);
 let isAdmin = false, roleKnown = false, staff = {}, staffDenied = false, staffLoaded = false;
-let wMonth = ymd(new Date()).slice(0, 7), wData = {}, wLock = null, wRefs = [], wBulkDraft = "";
+let wMonth = ymd(new Date()).slice(0, 7), wData = {}, wLock = null, wRefs = [], wBulkDraft = "", wage = {};
+try { wage = JSON.parse(localStorage.getItem("work-wage") || "{}"); } catch (e) {}
+const won = (n) => Math.round(n).toLocaleString("ko-KR");
+// 3.3% 원천징수: 소득세 3%(10원 미만 버림) + 지방소득세 = 소득세의 10%(10원 미만 버림)
+const taxOf = (gross) => { const it = Math.floor(gross * 0.03 / 10) * 10, lt = Math.floor(it * 0.1 / 10) * 10; return { it, lt, net: gross - it - lt }; };
 const nameOf = (k) => staff[k]?.name || k.replace(/,/g, ".").split("@")[0];
 
 function staffOnly() {
@@ -665,6 +681,7 @@ function startWork() {
   // a 조교 account reads only its own staff record and its own hours
   db.ref("adminOnly").once("value").then(() => true, () => false).then((ok) => {
     isAdmin = ok; roleKnown = true;
+    if (ok) db.ref("adminOnly/wage").on("value", (s) => { const v = s.val(); if (v) { wage = { ...wage, ...v }; renderWork(); } }, () => {});
     if (ok) db.ref("staff").on("value", (s) => { staff = s.val() || {}; staffLoaded = true; renderWork(); }, () => { staffDenied = true; staffLoaded = true; renderWork(); });
     else db.ref("staff/" + ekey(auth.currentUser?.email)).on("value", (s) => { const v = s.val(); staff = v ? { [ekey(auth.currentUser?.email)]: v } : {}; staffLoaded = true; staffDenied = false; renderWork(); },
       () => { staffDenied = true; staffLoaded = true; renderWork(); });
@@ -738,6 +755,7 @@ function renderWork() {
     <div class="card"><h2>${m}월 확정</h2>
       <p class="hint">${wLock ? "확정된 달이에요. 가계부 앱의 조교 항목에서 이 달 시간을 불러올 수 있어요." : "월말에 시간을 다 확인했으면 확정해 주세요. 확정하면 조교 선생님은 이 달을 고칠 수 없어요."}</p>
       <div class="btns"><button class="btn ${wLock ? "" : "primary"}" id="wLockBtn">${wLock ? "확정 취소" : `${m}월 확정하기`}</button></div></div>
+    ${wLock ? payCard(rows, people, m) : ""}
     <div class="card"><h2>조교 선생님</h2>
       <p class="hint">여기에 등록한 이메일로 로그인한 조교 선생님은 근무 탭에서 자기 시간만 보고 적을 수 있어요. 다른 조교 선생님의 시간은 보이지 않고, 시급과 급여도 여기에 나오지 않아요.</p>
       <div>${Object.entries(staff).map(([k, v]) => `<div class="srow"><div class="who"><b>${esc(v.name || "")}</b><div class="ph">${esc(v.email || k.replace(/,/g, "."))}</div></div><button class="btn danger" data-wdel="${esc(k)}">빼기</button></div>`).join("") || `<p class="hint">아직 없어요.</p>`}</div>
@@ -767,11 +785,12 @@ function renderWork() {
     try { await db.ref("work").update(up); wBulkDraft = bad.join("\n"); toast(`${ok}개 넣었어요${bad.length ? ` · ${bad.length}줄은 형식이 달라 남겨 뒀어요` : ""}`, 5000); renderWork(); }
     catch (x) { st.className = "status err"; st.textContent = "저장하지 못했어요. 권한 설정을 확인해 주세요."; }
   };
+  body.querySelectorAll("[data-wage]").forEach((inp) => inp.onchange = () => { saveWage(inp.dataset.wage, Math.max(0, Math.round(Number(inp.value) || 0))); renderWork(); });
   $("wLockBtn").onclick = async () => {
     try {
       if (wLock) await db.ref("workLock/" + wMonth).remove();
       else await db.ref("workLock/" + wMonth).set({ at: firebase.database.ServerValue.TIMESTAMP, by: email });
-      toast(wLock ? "확정을 취소했어요" : `${m}월을 확정했어요`);
+      toast(wLock ? "확정을 취소했어요" : `${m}월을 확정했어요. 아래에 조교 급여가 나와요`);
     } catch (e) { toast("저장하지 못했어요. 권한 설정을 확인해 주세요.", 6000); }
   };
   body.querySelectorAll("[data-wdel]").forEach((b) => b.onclick = async () => {
@@ -786,6 +805,26 @@ function renderWork() {
     try { await db.ref("staff/" + ekey(em)).set({ name: n, email: em }); st.className = "status"; st.textContent = ""; toast(`${n} 추가했어요`); }
     catch (e) { st.textContent = "저장하지 못했어요. 권한 설정을 확인해 주세요."; }
   };
+}
+
+function payCard(rows, people, m) {
+  const list = people.map((k) => { const h = rows.filter((r) => r.who === k).reduce((a, r) => a + r.h, 0), w = Number(wage[k]) || 0, g = Math.round(h * w); return { k, h, w, g, ...taxOf(g) }; }).filter((x) => x.h);
+  if (!list.length) return "";
+  const sum = (f) => list.reduce((a, x) => a + x[f], 0), missing = list.some((x) => !x.w);
+  return `<div class="card pay"><h2>${m}월 조교 급여</h2>
+    <p class="hint">시급을 적으면 바로 계산돼요. 세후는 조교 선생님께 입금할 금액이고, 3.3%는 선생님이 원천세로 신고 · 납부하는 금액이에요. 이 칸은 선생님 계정에만 보여요.</p>
+    ${list.map((x) => `<div class="prow">
+      <div class="pt"><b>${esc(nameOf(x.k))}</b><span>${fh(x.h)}시간</span><label>시급 <input type="number" inputmode="numeric" min="0" step="10" data-wage="${esc(x.k)}" value="${x.w || ""}" placeholder="예: 15000">원</label></div>
+      <div class="pg"><div><i>세전</i>${x.w ? won(x.g) + "원" : "–"}</div><div><i>3.3% 공제</i>${x.w ? won(x.it + x.lt) + "원" : "–"}</div><div class="net"><i>세후 (입금액)</i>${x.w ? won(x.net) + "원" : "–"}</div></div>
+    </div>`).join("")}
+    <div class="ptot"><div><i>내가 줄 돈 (세전 합계)</i><b>${won(sum("g"))}원</b></div><div><i>조교 입금 (세후 합계)</i><b>${won(sum("net"))}원</b></div><div><i>원천세 납부</i><b>${won(sum("it") + sum("lt"))}원</b><small>소득세 ${won(sum("it"))}원 + 지방소득세 ${won(sum("lt"))}원</small></div></div>
+    ${missing ? `<p class="hint" style="color:var(--out)">시급이 비어 있는 조교가 있어 합계에서 빠졌어요.</p>` : ""}
+  </div>`;
+}
+function saveWage(k, v) {
+  if (v) wage[k] = v; else delete wage[k];
+  try { localStorage.setItem("work-wage", JSON.stringify(wage)); } catch (e) {}
+  db.ref("adminOnly/wage/" + k).set(v || null).catch(() => {});
 }
 
 function workSheet(cur) {
