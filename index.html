@@ -30,7 +30,9 @@ body { background: var(--bg); color: var(--ink); font-family: var(--f); font-siz
 .tabs button { font: inherit; font-size: 14px; border: none; background: none; color: var(--muted); padding: 6px 14px; border-radius: 999px; cursor: pointer; }
 .tabs button[aria-selected="true"] { background: var(--ink); color: var(--bg); }
 .datebar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.datebar .d { font-size: 20px; font-weight: 700; cursor: pointer; }
+.datebar .d { font-size: 20px; font-weight: 700; cursor: pointer; position: relative; }
+.datebar .d #datePick { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+.datebar .d .today { font: inherit; font-size: 13px; font-weight: 600; margin-left: 8px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line, #ccc); background: transparent; color: inherit; cursor: pointer; position: relative; z-index: 1; }
 .datebar .d small { font-size: 13px; color: var(--muted); font-weight: 400; margin-left: 6px; }
 .iconbtn { font: inherit; border: 1px solid var(--line); background: var(--surface); color: var(--ink); width: 40px; height: 40px; border-radius: 8px; cursor: pointer; font-size: 18px; }
 .summary { display: flex; gap: 14px; font-size: 13px; color: var(--muted); flex-wrap: wrap; justify-content: center; }
@@ -158,7 +160,7 @@ button.wrow { cursor: pointer; }
   <section id="tab-today">
     <div class="datebar">
       <button class="iconbtn" id="prevDay" aria-label="전날">‹</button>
-      <div class="d" id="dateLabel" title="오늘로"></div>
+      <div class="d" id="dateWrap" title="날짜 고르기"><span id="dateLabel"></span><input type="date" id="datePick" aria-label="날짜 고르기"></div>
       <button class="iconbtn" id="nextDay" aria-label="다음날">›</button>
     </div>
     <div class="summary" id="summary" style="margin-top:6px"></div>
@@ -331,7 +333,10 @@ function watchDay() {
 function shift(n) { const d = new Date(day + "T00:00:00"); d.setDate(d.getDate() + n); day = ymd(d); watchDay(); }
 $("prevDay").onclick = () => shift(-1);
 $("nextDay").onclick = () => shift(1);
-$("dateLabel").onclick = () => { day = ymd(new Date()); watchDay(); };
+/* 날짜를 누르면 달력이 열림 */
+$("datePick").onclick = (e) => { try { e.target.showPicker(); } catch (err) {} };
+$("datePick").onchange = (e) => { if (e.target.value) { day = e.target.value; watchDay(); } };
+$("dateWrap").addEventListener("click", (e) => { if (e.target.closest(".today")) { e.preventDefault(); e.stopPropagation(); day = ymd(new Date()); watchDay(); } }, true);
 
 /* 반 바꾸기 예약: next = {date, cls, school, grade} 또는 {date, leave:true}.
    date가 되면 이 앱이나 폰 앱이 열릴 때 자동으로 반영. pending = 그날 전까지 목록에 안 보이는 새 학생, left = 수업이 끝난 학생 */
@@ -385,7 +390,10 @@ const schoolInfo = (s) => [s.school, s.grade ? (/^\d+$/.test(String(s.grade)) ? 
 
 function render() {
   const d = new Date(day + "T00:00:00"), isToday = day === ymd(new Date());
-  $("dateLabel").innerHTML = `${d.getMonth() + 1}월 ${d.getDate()}일 (${DAYS[d.getDay()]})${isToday ? "<small>오늘</small>" : ""}`;
+  $("dateLabel").innerHTML = `${d.getMonth() + 1}월 ${d.getDate()}일 (${DAYS[d.getDay()]}) ▾${isToday ? "<small>오늘</small>" : ""}`;
+  $("datePick").value = day;
+  const tb = $("dateWrap").querySelector(".today"); if (tb) tb.remove();
+  if (!isToday) { const b = document.createElement("button"); b.className = "today"; b.type = "button"; b.textContent = "오늘로"; $("dateWrap").append(b); }
   const all = studentsOn(day).filter((s) => !s.days || String(s.days).includes(String(d.getDay())));
   const classes = [...new Set(all.map((s) => (s.cls || "").trim()).filter(Boolean))];
   if (filter && filter !== IN_NOW && !classes.includes(filter)) filter = "";
