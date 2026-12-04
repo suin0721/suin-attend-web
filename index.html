@@ -354,6 +354,27 @@ function applyDue() {
 }
 const daysLabel = (s) => s.days ? String(s.days).split("").map((x) => DAYS[+x]).join("·") + "요일만 등원" : "";
 const nextLabel = (n) => { if (!n || !n.date) return ""; const [, m, d] = n.date.split("-").map(Number); return n.leave ? `${m}/${d}부터 목록에서 빠짐` : `${m}/${d}부터 [${n.cls}]`; };
+/* 고른 날짜 기준 명단: 예약된 반 변경을 그날 기준으로 미리 반영해서 보여 줌 */
+function studentsOn(dk) {
+  const out = [];
+  for (const [id, s0] of Object.entries(students)) {
+    const s = { id, ...s0 }, n = s.next;
+    if (n && n.date && n.date <= dk) {
+      if (n.leave) continue;
+      if (n.cls !== undefined) s.cls = n.cls;
+      if (n.school !== undefined) s.school = n.school;
+      if (n.grade !== undefined) s.grade = String(n.grade);
+      s.pending = false;
+    }
+    if (s.pending) continue;
+    if (s.left && s.left <= dk) continue;
+    out.push(s);
+  }
+  return out.sort((a, b) => {
+    const ca = (a.cls || "").trim() || "￿", cb = (b.cls || "").trim() || "￿";
+    return ca !== cb ? ca.localeCompare(cb, "ko") : (a.name || "").localeCompare(b.name || "", "ko");
+  });
+}
 function studentList(withHidden) {
   return Object.entries(students).map(([id, s]) => ({ id, ...s })).filter((s) => withHidden || isActive(s)).sort((a, b) => {
     const ca = (a.cls || "").trim() || "￿", cb = (b.cls || "").trim() || "￿";
@@ -365,7 +386,7 @@ const schoolInfo = (s) => [s.school, s.grade ? (/^\d+$/.test(String(s.grade)) ? 
 function render() {
   const d = new Date(day + "T00:00:00"), isToday = day === ymd(new Date());
   $("dateLabel").innerHTML = `${d.getMonth() + 1}월 ${d.getDate()}일 (${DAYS[d.getDay()]})${isToday ? "<small>오늘</small>" : ""}`;
-  const all = studentList().filter((s) => !s.days || String(s.days).includes(String(d.getDay())));
+  const all = studentsOn(day).filter((s) => !s.days || String(s.days).includes(String(d.getDay())));
   const classes = [...new Set(all.map((s) => (s.cls || "").trim()).filter(Boolean))];
   if (filter && filter !== IN_NOW && !classes.includes(filter)) filter = "";
   const isIn = (s) => !!(entries[s.id]?.in && !entries[s.id]?.out);
