@@ -141,6 +141,7 @@ button.wrow { cursor: pointer; }
   <button class="btn primary" id="loginBtn">로그인</button>
   <span class="status" id="loginStatus"></span>
   <button class="linkbtn" id="signupBtn">조교 계정이 처음이면 위 칸을 채우고 여기를 눌러 만들기</button>
+  <button class="linkbtn" id="resetBtn">비밀번호를 잊었어요 (이메일 칸을 채우고 누르면 재설정 메일이 가요)</button>
 </div>
 
 <div class="wrap" id="app" hidden>
@@ -270,6 +271,12 @@ $("loginBtn").onclick = async () => {
   const st = $("loginStatus"); st.className = "status"; st.textContent = "로그인 중…";
   try { await auth.signInWithEmailAndPassword($("email").value.trim(), $("pw").value); st.textContent = ""; }
   catch (e) { st.className = "status err"; st.textContent = "로그인하지 못했어요. 이메일·비밀번호를 확인해 주세요."; }
+};
+$("resetBtn").onclick = async () => {
+  const st = $("loginStatus"), em = $("email").value.trim();
+  if (!em) { st.className = "status err"; st.textContent = "이메일 칸에 로그인 이메일을 적고 다시 눌러 주세요."; return; }
+  try { auth.languageCode = "ko"; await auth.sendPasswordResetEmail(em); st.className = "status"; st.textContent = `${em}로 비밀번호 재설정 메일을 보냈어요. 메일의 링크에서 새 비밀번호를 정한 뒤 로그인해 주세요. (스팸함도 확인해 주세요)`; }
+  catch (e) { st.className = "status err"; st.textContent = "메일을 보내지 못했어요. 이메일 주소를 확인해 주세요."; }
 };
 $("signupBtn").onclick = async () => {
   const st = $("loginStatus"), em = $("email").value.trim(), pw = $("pw").value;
