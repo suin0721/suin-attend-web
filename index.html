@@ -345,6 +345,7 @@ function applyDue() {
   }
   if (Object.keys(up).length) db.ref("students").update(up).catch(() => {});
 }
+const daysLabel = (s) => s.days ? String(s.days).split("").map((x) => DAYS[+x]).join("·") + "요일만 등원" : "";
 const nextLabel = (n) => { if (!n || !n.date) return ""; const [, m, d] = n.date.split("-").map(Number); return n.leave ? `${m}/${d}부터 목록에서 빠짐` : `${m}/${d}부터 [${n.cls}]`; };
 function studentList(withHidden) {
   return Object.entries(students).map(([id, s]) => ({ id, ...s })).filter((s) => withHidden || isActive(s)).sort((a, b) => {
@@ -357,7 +358,7 @@ const schoolInfo = (s) => [s.school, s.grade ? (/^\d+$/.test(String(s.grade)) ? 
 function render() {
   const d = new Date(day + "T00:00:00"), isToday = day === ymd(new Date());
   $("dateLabel").innerHTML = `${d.getMonth() + 1}월 ${d.getDate()}일 (${DAYS[d.getDay()]})${isToday ? "<small>오늘</small>" : ""}`;
-  const all = studentList();
+  const all = studentList().filter((s) => !s.days || String(s.days).includes(String(d.getDay())));
   const classes = [...new Set(all.map((s) => (s.cls || "").trim()).filter(Boolean))];
   if (filter && filter !== IN_NOW && !classes.includes(filter)) filter = "";
   const isIn = (s) => !!(entries[s.id]?.in && !entries[s.id]?.out);
@@ -647,13 +648,13 @@ function renderStudents() {
   const box = $("slist"); box.innerHTML = "";
   if (!list.length) { box.innerHTML = `<p class="hint">아직 없어요.</p>`; return; }
   for (const s of list) {
-    const info = [s.cls ? `[${s.cls}]` : "", schoolInfo(s)].filter(Boolean).join(" ");
+    const info = [s.cls ? `[${s.cls}]` : "", schoolInfo(s), daysLabel(s)].filter(Boolean).join(" ");
     box.append(studentRow(s, info));
   }
   const all = studentList(true), pend = all.filter((s) => s.pending && !s.left), left = all.filter((s) => s.left);
   if (pend.length) {
     const h = document.createElement("h3"); h.textContent = `개강하면 들어올 학생 ${pend.length}명`; h.style.marginTop = "18px"; box.append(h);
-    for (const s of pend) box.append(studentRow(s, schoolInfo(s)));
+    for (const s of pend) box.append(studentRow(s, [schoolInfo(s), daysLabel(s)].filter(Boolean).join(" ")));
   }
   if (left.length) {
     const h = document.createElement("h3"); h.textContent = `수업이 끝난 학생 ${left.length}명`; h.style.marginTop = "18px"; box.append(h);
