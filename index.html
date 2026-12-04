@@ -345,7 +345,7 @@ function applyDue() {
   }
   if (Object.keys(up).length) db.ref("students").update(up).catch(() => {});
 }
-const nextLabel = (n) => { if (!n || !n.date) return ""; const [, m, d] = n.date.split("-").map(Number); return n.leave ? `${m}/${d}까지 수업` : `${m}/${d}부터 [${n.cls}]`; };
+const nextLabel = (n) => { if (!n || !n.date) return ""; const [, m, d] = n.date.split("-").map(Number); return n.leave ? `${m}/${d}부터 목록에서 빠짐` : `${m}/${d}부터 [${n.cls}]`; };
 function studentList(withHidden) {
   return Object.entries(students).map(([id, s]) => ({ id, ...s })).filter((s) => withHidden || isActive(s)).sort((a, b) => {
     const ca = (a.cls || "").trim() || "￿", cb = (b.cls || "").trim() || "￿";
