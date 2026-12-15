@@ -201,6 +201,12 @@ button.wrow { cursor: pointer; }
     </div>
     <div class="card">
       <h2>학생 목록 <span class="hint" id="countLabel"></span></h2>
+      <div class="card" id="vcfCard" style="background:var(--bg2,#f6f7f5);margin:0 0 12px">
+        <h3 style="margin:0 0 6px">연락처 한번에 저장</h3>
+        <p class="hint" style="margin:0 0 8px">학생·어머님·아버님 번호를 연락처 파일(.vcf)로 받아요. 폰에서 받은 파일을 열면 연락처에 한꺼번에 들어가요. 이름은 '강준서 어머님 (덕소고1 개념반)'처럼 저장돼요.</p>
+        <div class="btns"><select id="vcfCls" style="font-size:16px;padding:8px;border-radius:10px"></select><button class="btn primary" id="vcfBtn">연락처 파일 받기</button></div>
+        <span class="status" id="vcfStatus"></span>
+      </div>
       <div class="btns" style="margin-bottom:8px"><button class="btn" id="rosterCsvBtn" title="학생ID·반·이름만 담아요(전화번호·학교는 넣지 않음). 문제 출제기의 누적오답 명단에 올리면 됩니다.">명단 내보내기 (CSV)</button></div>
       <div id="slist"></div>
     </div>
@@ -267,7 +273,8 @@ function toast(msg, ms = 3500) {
 /* ---------- auth ---------- */
 auth.onAuthStateChanged((u) => {
   $("login").hidden = !!u; $("app").hidden = !u;
-  if (u) { $("me").textContent = "로그인: " + u.email; start(); if (location.hash === "#work") document.querySelector('.tabs button[data-tab="work"]').click(); }
+  if (u) { $("me").textContent = "로그인: " + u.email; start(); if (location.hash === "#work") document.querySelector('.tabs button[data-tab="work"]').click();
+    if (location.hash === "#contacts") { document.querySelector('.tabs button[data-tab="students"]').click(); setTimeout(() => $("vcfCard").scrollIntoView({ block: "start" }), 300); } }
 });
 $("loginBtn").onclick = async () => {
   const st = $("loginStatus"); st.className = "status"; st.textContent = "로그인 중…";
@@ -669,6 +676,37 @@ $("bulkBtn").onclick = async () => {
 };
 
 /* 명단 내보내기: 출제기 누적오답용. 학생ID(데이터베이스 키)·반·이름만 — 연락처·학교는 넣지 않음 */
+/* 연락처 파일(vCard) 만들기: 수업이 끝난 학생은 빼고, 개강 전 학생은 들어갈 반 이름으로 */
+function vcfRows() {
+  return studentList(true).filter((s) => !s.left).map((s) => ({ ...s, cls: (s.cls || (s.next && s.next.cls) || "").trim() }));
+}
+function fillVcfClasses() {
+  const sel = $("vcfCls"); if (!sel) return; const cur = sel.value;
+  const cls = [...new Set(vcfRows().map((s) => s.cls).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko"));
+  sel.innerHTML = `<option value="">전체 반</option>` + cls.map((c) => `<option>${esc(c)}</option>`).join("");
+  if ([...sel.options].some((o) => o.value === cur)) sel.value = cur;
+}
+function buildVcf(rows) {
+  const e = (t) => String(t).replace(/\\/g, "\\\\").replace(/[,;]/g, (m) => "\\" + m);
+  const card = (fn, tel, note) => ["BEGIN:VCARD", "VERSION:3.0", `N;CHARSET=UTF-8:${e(fn)};;;;`, `FN;CHARSET=UTF-8:${e(fn)}`, "ORG;CHARSET=UTF-8:온율 덕소관", `TEL;TYPE=CELL:${fmtPhone(tel)}`, `NOTE;CHARSET=UTF-8:${e(note)}`, "END:VCARD"].join("\r\n");
+  const out = []; let n = 0;
+  for (const s of rows) {
+    const tag = s.cls ? ` (${s.cls})` : "";
+    if (s.studentPhone) { out.push(card(`${s.name} 학생${tag}`, s.studentPhone, `${s.name} 학생`)); n++; }
+    if (s.phone) { out.push(card(`${s.name} 어머님${tag}`, s.phone, `${s.name} 학부모 (어머님)`)); n++; }
+    if (s.phone2) { out.push(card(`${s.name} 아버님${tag}`, s.phone2, `${s.name} 학부모 (아버님)`)); n++; }
+  }
+  return { text: out.join("\r\n") + "\r\n", n };
+}
+$("vcfBtn").onclick = () => {
+  const c = $("vcfCls").value, rows = vcfRows().filter((s) => !c || s.cls === c);
+  const { text, n } = buildVcf(rows);
+  if (!n) { $("vcfStatus").textContent = "저장할 번호가 없어요."; return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: "text/vcard;charset=utf-8" }));
+  a.download = `온율연락처_${c ? c.replace(/\s+/g, "") : "전체"}_${new Date().toLocaleDateString("sv-SE")}.vcf`; document.body.append(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  $("vcfStatus").className = "status"; $("vcfStatus").textContent = `학생 ${rows.length}명 · 번호 ${n}개를 파일로 받았어요. 폰에서 파일을 열고 '연락처에 저장(가져오기)'을 누르세요.`;
+};
 $("rosterCsvBtn").onclick = () => {
   const cell = v => { let t = String(v ?? ""); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return /[",\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
   const rows = studentList().map(s => [s.id, s.cls || "", s.name || ""].map(cell).join(","));
@@ -679,6 +717,7 @@ $("rosterCsvBtn").onclick = () => {
 };
 
 function renderStudents() {
+  fillVcfClasses();
   const list = studentList();
   $("countLabel").textContent = list.length ? `${list.length}명` : "";
   const box = $("slist"); box.innerHTML = "";
