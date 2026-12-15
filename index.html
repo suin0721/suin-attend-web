@@ -352,6 +352,7 @@ const isActive = (s) => !s.left && !s.pending;
 function applyDue() {
   const t = todayYmd(), up = {};
   for (const [id, s] of Object.entries(students)) {
+    if (s.leaveAt && s.leaveAt <= t) { up[id + "/left"] = s.leaveAt; up[id + "/cls"] = ""; up[id + "/leaveAt"] = null; up[id + "/next"] = null; up[id + "/pending"] = null; continue; }
     const n = s.next; if (!n || !n.date || n.date > t) continue;
     if (n.leave) { up[id + "/left"] = n.date; up[id + "/cls"] = ""; }
     else {
@@ -380,6 +381,7 @@ function studentsOn(dk) {
     }
     if (s.pending) continue;
     if (s.left && s.left <= dk) continue;
+    if (s.leaveAt && s.leaveAt <= dk) continue;
     out.push(s);
   }
   return out.sort((a, b) => {
@@ -738,7 +740,7 @@ function renderStudents() {
 }
 function studentRow(s, info) {
   const r = document.createElement("div"); r.className = "srow";
-  const nx = nextLabel(s.next);
+  const nx = [nextLabel(s.next), s.leaveAt ? nextLabel({ date: s.leaveAt, leave: true }) : ""].filter(Boolean).join(" · ");
   r.innerHTML = `<div class="who"><div>${esc(s.name)} <span class="ph">${esc(info)}</span>${nx ? ` <span class="ph" style="color:#b45309">→ ${esc(nx)}</span>` : ""}</div><div class="ph">학부모 ${esc(fmtPhone(s.phone))}${s.phone2 ? ` · 학부모2 ${esc(fmtPhone(s.phone2))}` : ""}${s.studentPhone ? ` · 학생 ${esc(fmtPhone(s.studentPhone))}` : ""}</div></div>`;
   const ed = document.createElement("button"); ed.className = "btn"; ed.textContent = "수정"; ed.onclick = () => editStudent(s);
   r.append(ed); return r;
